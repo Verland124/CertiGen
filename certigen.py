@@ -6,7 +6,9 @@ from datetime import date
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 from PySide6.QtCore import Qt, QPointF, Signal
-from PySide6.QtGui import QPixmap, QImage, QPainter, QColor, QPen, QFont
+from PySide6.QtGui import (
+    QPixmap, QImage, QPainter, QColor, QPen, QFont, QFontDatabase
+)
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QLabel, QPushButton, QFileDialog,
     QVBoxLayout, QHBoxLayout, QGridLayout, QListWidget, QListWidgetItem,
@@ -23,19 +25,47 @@ TEXT = "#F2F5FA"
 MUTED = "#9AA6B8"
 BORDER = "#303846"
 
-def system_font(size=32, bold=False):
-    candidates = [
-        r"C:\\Windows\\Fonts\\arialbd.ttf" if bold else r"C:\\Windows\\Fonts\\arial.ttf",
-        r"C:\\Windows\\Fonts\\segoeuib.ttf" if bold else r"C:\\Windows\\Fonts\\segoeui.ttf",
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
-    ]
-    for p in candidates:
-        if os.path.exists(p):
-            try: return ImageFont.truetype(p, size)
-            except Exception: pass
+
+def system_font(size=32, bold=False, font_path=None, font_family=None):
+    try:
+        if font_path and os.path.isfile(font_path):
+            return ImageFont.truetype(font_path, size)
+
+        fonts = {
+            "Arial": (r"C:\Windows\Fonts\arial.ttf", r"C:\Windows\Fonts\arialbd.ttf"),
+            "Segoe UI": (r"C:\Windows\Fonts\segoeui.ttf", r"C:\Windows\Fonts\segoeuib.ttf"),
+            "Times New Roman": (r"C:\Windows\Fonts\times.ttf", r"C:\Windows\Fonts\timesbd.ttf"),
+            "Georgia": (r"C:\Windows\Fonts\georgia.ttf", r"C:\Windows\Fonts\georgiab.ttf"),
+            "Verdana": (r"C:\Windows\Fonts\verdana.ttf", r"C:\Windows\Fonts\verdanab.ttf"),
+            "Calibri": (r"C:\Windows\Fonts\calibri.ttf", r"C:\Windows\Fonts\calibrib.ttf"),
+            "Comic Sans MS": (r"C:\Windows\Fonts\comic.ttf", r"C:\Windows\Fonts\comicbd.ttf")
+        }
+
+        if font_family in fonts:
+            paths = fonts[font_family]
+            path = paths[1] if bold else paths[0]
+
+            if os.path.isfile(path):
+                return ImageFont.truetype(path, size)
+
+        candidates = [
+            r"C:\Windows\Fonts\arialbd.ttf" if bold else r"C:\Windows\Fonts\arial.ttf",
+            r"C:\Windows\Fonts\segoeuib.ttf" if bold else r"C:\Windows\Fonts\segoeui.ttf",
+            r"C:\Windows\Fonts\arial.ttf"
+        ]
+
+        for path in candidates:
+            if os.path.isfile(path):
+                return ImageFont.truetype(path, size)
+
+    except Exception as e:
+        print("Ошибка загрузки шрифта:", e)
+
     return ImageFont.load_default()
 
+
 def render_pdf_page(path):
+    # здесь остаётся твой существующий код
     try:
         import fitz
     except ImportError:
@@ -126,9 +156,39 @@ class CertiGenWindow(QMainWindow):
         self.data = None
         self.excel_path = None
         self.fields = [
-            {"name":"ФИО", "source":"__FULL_NAME__", "x":.5, "y":.53, "size":42, "color":"#172033", "bold":True, "align":"center"},
-            {"name":"Класс", "source":"", "x":.5, "y":.64, "size":28, "color":"#172033", "bold":False, "align":"center"},
-            {"name":"Дата", "source":"__TODAY__", "x":.5, "y":.76, "size":24, "color":"#172033", "bold":False, "align":"center"},
+            {
+                "name": "ФИО",
+                "source": "__FULL_NAME__",
+                "x": .5, "y": .53,
+                "size": 42,
+                "color": "#172033",
+                "bold": True,
+                "align": "center",
+                "font_path": "",
+                "font_family": "Arial"
+            },
+            {
+                "name": "Класс",
+                "source": "",
+                "x": .5, "y": .64,
+                "size": 28,
+                "color": "#172033",
+                "bold": False,
+                "align": "center",
+                "font_path": "",
+                "font_family": "Arial"
+            },
+            {
+                "name": "Дата",
+                "source": "__TODAY__",
+                "x": .5, "y": .76,
+                "size": 24,
+                "color": "#172033",
+                "bold": False,
+                "align": "center",
+                "font_path": "",
+                "font_family": "Arial"
+            },
         ]
         self.current_index = 0
         self._build_ui()
@@ -190,6 +250,20 @@ class CertiGenWindow(QMainWindow):
         rl.addWidget(QLabel("Источник данных"))
         self.source_combo=QComboBox(); rl.addWidget(self.source_combo)
         rl.addWidget(QLabel("Размер шрифта")); self.size_spin=QSpinBox(); self.size_spin.setRange(8,160); self.size_spin.setValue(32); rl.addWidget(self.size_spin)
+        
+        rl.addWidget(QLabel("Шрифт"))
+
+        self.font_combo = QComboBox()
+        self.font_combo.addItems([
+            "Arial",
+            "Segoe UI",
+            "Times New Roman",
+            "Georgia",
+            "Verdana",
+            "Calibri",
+            "Comic Sans MS"
+        ])
+        rl.addWidget(self.font_combo)
         self.bold_check=QCheckBox("Жирный"); rl.addWidget(self.bold_check)
         rl.addWidget(QLabel("Выравнивание"))
         self.align_combo=QComboBox(); self.align_combo.addItems(["center","left","right"]); self.align_combo.setItemText(0,"По центру"); self.align_combo.setItemText(1,"Слева"); self.align_combo.setItemText(2,"Справа"); rl.addWidget(self.align_combo)
@@ -211,6 +285,7 @@ class CertiGenWindow(QMainWindow):
         self.bold_check.stateChanged.connect(self.apply_properties)
         self.align_combo.currentIndexChanged.connect(self.apply_properties)
         self.source_combo.currentIndexChanged.connect(self.apply_properties)
+        self.font_combo.currentIndexChanged.connect(self.apply_properties)
 
     def refresh_fields(self):
         self.field_list.blockSignals(True); self.field_list.clear()
@@ -247,6 +322,13 @@ class CertiGenWindow(QMainWindow):
             widget.blockSignals(True)
         self.prop_name.setText(f.get("name",""))
         self.size_spin.setValue(int(f.get("size",32)))
+        font_family = f.get("font_family", "Arial")
+        index = self.font_combo.findText(font_family)
+
+        if index >= 0:
+            self.font_combo.setCurrentIndex(index)
+        else:
+            self.font_combo.setCurrentIndex(0)
         self.bold_check.setChecked(bool(f.get("bold",False)))
         self.align_combo.setCurrentIndex({"center":0,"left":1,"right":2}.get(f.get("align","center"),0))
         for widget in [self.prop_name,self.size_spin,self.bold_check,self.align_combo]:
@@ -257,6 +339,7 @@ class CertiGenWindow(QMainWindow):
         f=self.fields[self.current_index]
         f["name"]=self.prop_name.text().strip() or "Поле"
         f["size"]=self.size_spin.value()
+        f["font_family"] = self.font_combo.currentText()
         f["bold"]=self.bold_check.isChecked()
         f["align"]=["center","left","right"][self.align_combo.currentIndex()]
         if self.source_combo.currentIndex()>=0: f["source"]=self.source_combo.currentData() or ""
@@ -329,10 +412,20 @@ class CertiGenWindow(QMainWindow):
         for f in self.fields:
             text=str(vals.get(f["name"],""))
             if not text: continue
-            size=int(f.get("size",32)); font=system_font(size,f.get("bold",False))
+            size=int(f.get("size",32)); font = system_font(
+            size,
+            f.get("bold", False),
+            f.get("font_path"),
+            f.get("font_family", "Arial")
+        )
             max_width=img.width*.82
             while size>9 and draw.textbbox((0,0),text,font=font)[2] > max_width:
-                size-=1; font=system_font(size,f.get("bold",False))
+                size-=1; font = system_font(
+            size,
+            f.get("bold", False),
+            f.get("font_path"),
+            f.get("font_family", "Arial")
+        )
             x=f.get("x",.5)*img.width; y=f.get("y",.5)*img.height
             box=draw.textbbox((0,0),text,font=font); tw=box[2]-box[0]; th=box[3]-box[1]
             align=f.get("align","center")
